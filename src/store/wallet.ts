@@ -26,7 +26,9 @@ export const walletApi = createApi({
     const started = currentSession();
     let result = await request(path, api, options);
     // Never replay a PIN verification: one tap must mean one verification attempt.
-    const pinVerification = typeof path !== 'string' && path.url === '/auth/upi-pin/verify';
+    const pinVerification = typeof path !== 'string' &&
+      (['/auth/upi-pin/verify', '/transaction/deposit', '/transaction/transfer', '/transaction/offline/allocations'].includes(path.url) ||
+       /^\/transaction\/offline\/allocations\/[^/]+\/revoke$/.test(path.url));
     if (started && result.error?.status === 401 && !pinVerification) {
       try { await refresh(started); } catch { return result; }
       if (currentSession()?.user.id === started.user.id && !api.signal.aborted) {

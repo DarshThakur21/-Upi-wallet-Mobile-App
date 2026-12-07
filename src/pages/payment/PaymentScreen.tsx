@@ -6,11 +6,11 @@ import { Modal, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { uuid } from 'expo';
 import { sha256 } from 'js-sha256';
-import * as SecureStore from 'expo-secure-store';
+import { deviceStorage as SecureStore } from '../../storage/deviceStorage';
 import { api, message, money } from '../../services/accountApi';
 import { TransactionAnimation } from '../../components/transaction/TransactionAnimation';
 
-import { useSession } from '../../auth/session';
+import { ensureFreshSession, useSession } from '../../auth/session';
 import { Button, Card, Field, Screen, blue, useScreenStyles } from '../../components/screen/Screen';
 
 export default function Payment() {
@@ -20,7 +20,7 @@ export default function Payment() {
   const deposit = params.mode === 'deposit';
   const user = useSession()?.user;
   const profile = api.useProfileQuery();
-  const pinStatus = api.usePinQuery(undefined, { skip: deposit });
+  const pinStatus = api.usePinQuery();
   const [recipient, setRecipient] = useState(params.recipient ?? '');
   const [amount, setAmount] = useState('');
   const [remarks, setRemarks] = useState('');
@@ -48,7 +48,7 @@ export default function Payment() {
   async function submit() {
     if (lock.current || !user || !target) return;
     const problem = validate();
-    if (problem || (!deposit && !/^\d{6}$/.test(pin))) {
+    if (problem || !/^\d{6}$/.test(pin)) {
       setError(problem || 'Enter your six-digit UPI PIN.');
       return;
     }
@@ -56,6 +56,7 @@ export default function Payment() {
     setBusy(true);
     setError('');
     try {
+      await ensureFreshSession();
       const fingerprint = JSON.stringify([
         deposit,
         target,
@@ -66,7 +67,7 @@ export default function Payment() {
       const idempotencyKey =
         (await SecureStore.getItemAsync(key)) ?? uuid.v4();
       await SecureStore.setItemAsync(key, idempotencyKey);
-      const base = { idempotencyKey, amount: Number(amount) };
+      const base = { idempotencyKey, amount: Number(amount), upiPin: pin };
       let tx;
       try {
         tx = await pay(
@@ -76,7 +77,6 @@ export default function Payment() {
                 ...base,
                 receiverUpiId: target,
                 remarks: remarks.trim(),
-                upiPin: pin,
               },
         ).unwrap();
       } catch (e) {
@@ -125,17 +125,15 @@ export default function Payment() {
             </Text>
             <Text>To · {target}</Text>
             {!!remarks && <Text>{remarks}</Text>}
-            {!deposit && (
-              <Field
-                label="UPI PIN"
-                value={pin}
-                onChangeText={setPin}
-                secureTextEntry
-                editable={!busy}
-                maxLength={6}
-                keyboardType="number-pad"
-              />
-            )}
+            <Field
+              label="UPI PIN"
+              value={pin}
+              onChangeText={value => setPin(value.replace(/\D/g, ''))}
+              secureTextEntry
+              editable={!busy}
+              maxLength={6}
+              keyboardType="number-pad"
+            />
             <Button
               disabled={busy}
               color={blue}
@@ -197,7 +195,7 @@ export default function Payment() {
                   onPress={() => router.push('/profile')}
                 />
               )}
-            {!deposit && pinStatus.isError && <Button label="Retry PIN status" onPress={pinStatus.refetch} />}
+            {pinStatus.isError && <Button label="Retry PIN status" onPress={pinStatus.refetch} />}
             {profile.isError && (
               <Button label="Retry profile" onPress={profile.refetch} />
             )}
@@ -205,9 +203,7 @@ export default function Payment() {
               label="Review payment"
               color={blue}
               disabled={
-                deposit
-                  ? !target
-                  : !pinStatus.data?.configured || pinStatus.isFetching || pinStatus.isError || pinStatus.data?.locked
+                !target || !pinStatus.data?.configured || pinStatus.isFetching || pinStatus.isError || pinStatus.data?.locked
               }
               onPress={() => {
                 const problem = validate();

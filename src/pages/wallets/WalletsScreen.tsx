@@ -118,6 +118,7 @@ function WalletContent({ id, name }: { id: string; name: string }) {
       <Button label="Transfer" onPress={() => router.push('/payment')} />
       <Button label="+ Deposit" onPress={() => router.push({ pathname: '/payment', params: { mode: 'deposit' } })} />
       <Button label="My QR" onPress={() => router.push('/qr')} />
+      <Button label="Offline QR" onPress={() => router.push('/offline-qr')} />
     </View>
   </Screen>;
 }

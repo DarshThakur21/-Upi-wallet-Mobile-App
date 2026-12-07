@@ -24,7 +24,14 @@
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow UPI Wallet to use Face ID to unlock your wallet."
+        }
+      ],
+      "expo-sqlite"
     ]
   }
 }

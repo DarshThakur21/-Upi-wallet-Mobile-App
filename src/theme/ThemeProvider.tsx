@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
-import { Platform } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import { deviceStorage } from '../storage/deviceStorage';
 import { colors as lightColors } from './tokens';
 
 const darkColors = {
@@ -20,9 +19,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
   const writes = useRef(Promise.resolve());
   useEffect(() => {
     let active = true;
-    const read = Platform.OS === 'web'
-      ? Promise.resolve().then(() => localStorage.getItem(key))
-      : SecureStore.getItemAsync(key);
+    const read = deviceStorage.getItemAsync(key);
     read.then(value => {
       if (active && !changed.current && (value === 'light' || value === 'dark')) setMode(value);
     }).catch(() => {});
@@ -34,8 +31,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
     setMode(next);
     setStorageError('');
     writes.current = writes.current.then(async () => {
-      if (Platform.OS === 'web') localStorage.setItem(key, next);
-      else await SecureStore.setItemAsync(key, next);
+      await deviceStorage.setItemAsync(key, next);
     }).catch(() => setStorageError('Theme changed, but could not be saved for next time.'));
   }
   return <ThemeContext.Provider value={{ colors: mode === 'dark' ? darkColors : lightColors, mode, toggle, storageError }}>{children}</ThemeContext.Provider>;

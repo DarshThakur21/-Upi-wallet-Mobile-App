@@ -48,8 +48,8 @@ interface Notice {
   createdAt: string;
   transactionId: string;
 }
-type Payment = { amount: number; idempotencyKey: string } & (
-  | { receiverUpiId: string; remarks: string; upiPin: string }
+type Payment = { amount: number; idempotencyKey: string; upiPin: string } & (
+  | { receiverUpiId: string; remarks: string }
   | { upiId: string; description: string }
 );
 const put = (url: string, body: object) => ({ url, method: 'PUT', body });
@@ -78,7 +78,7 @@ export const api = walletApi.injectEndpoints({
     }),
     verifyPin: b.mutation<{ verified: boolean }, string>({
       query: (pin) => ({ url: '/auth/upi-pin/verify', method: 'POST', body: { pin } }),
-      invalidatesTags: ['Pin'],
+      invalidatesTags: (_result, error) => error?.status === 429 ? [] : ['Pin'],
     }),
     savePin: b.mutation<
       unknown,
